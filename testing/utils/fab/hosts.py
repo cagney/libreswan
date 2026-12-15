@@ -91,8 +91,8 @@ def guest_by_guestname(guestname):
 
 # \b(east|west|...)\b
 _HOST_PATTERN = re.compile(r"\b(" + "|".join(_GUESTS.keys()) + r")\b")
-def guests_by_filename(filename):
-    hostnames = _HOST_PATTERN.findall(filename)
+def guests_by_path(path):
+    hostnames = _HOST_PATTERN.findall(path.name)
     guests = List()
     for hostname in hostnames:
         guests.append(_GUESTS[hostname])
