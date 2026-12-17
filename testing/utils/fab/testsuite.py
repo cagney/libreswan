@@ -28,11 +28,9 @@ class Test:
 
     def __init__(self, test_directory,
                  kind="kvmplutotest",
-                 status="good",
                  logger=None):
         # basics
         self.kind = kind
-        self.status = status
 
         # The test's name is always identical to the test directory's
         # name (aka basename).  However, since TEST_DIRECTORY could be
@@ -66,7 +64,7 @@ class Test:
         self.guests = self.test and self.test.guests
         self.commands = self.test and self.test.commands
         self.platforms = self.test and self.test.platforms or Set()
-        # self.status = self.test and self.test.status or "good"
+        self.status = self.test and self.test.status or "good"
 
     def __str__(self):
         return self.full_name
@@ -179,7 +177,7 @@ def _load_testlist(logger, log_level, args, directory):
                 ok = False
                 continue
 
-            test = Test(kind=test_kind, status=test_status,
+            test = Test(kind=test_kind,
                         test_directory=test_directory,
                         logger=logger)
             logger.debug("test directory: %s", test.directory)
