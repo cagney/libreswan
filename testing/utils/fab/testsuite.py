@@ -36,14 +36,15 @@ class Test:
         # name (aka basename).  However, since TEST_DIRECTORY could be
         # relative (for instance "."  or "./..") it first needs to be
         # made absolute before the basename can be extracted.
-        test_directory = os.path.realpath(test_directory)
+        test_directory = test_directory.resolve()
+
         # The test's name is the same as the directory's basename.
-        self.name = os.path.basename(test_directory)
+        self.name = test_directory.name
         self.full_name = "test " + self.name
 
         # always us the test's TESTINGDIR, that is given
         # testing/pluto/test/, use testing/
-        self.testingdir = Path(test_directory).resolve().parent.parent
+        self.testingdir = test_directory.parent.parent
 
         # Construct the test's relative directory path such that it
         # always contains the test directory name (i.e., the test
@@ -52,11 +53,11 @@ class Test:
         # ensures that displayed paths always include some context.
         # For instance, given "kvmresult.py .", "../<test> passed"
         # (and not ". passed") will be displayed.
-        self.directory = os.path.join(os.path.relpath(os.path.dirname(test_directory)), self.name)
+        self.directory = test_directory.parent.relative_to(os.getcwd()).joinpath(self.name)
 
         # Directory where the next test run's output should be
         # written.
-        self.output_directory = Path(self.directory, "OUTPUT")
+        self.output_directory = self.directory.joinpath("OUTPUT")
 
         # Get an ordered list of {guest_name:,command:} to run.
         self.guests, self.commands = scripts.commands(self.directory, logger)
@@ -161,11 +162,9 @@ def _load_testlist(logger, log_level, args, directory):
             test_status = fields[2]
             # pr = fields[3]?
 
-            test_directory = os.path.join(os.path.dirname(testlist), test_name)
-            if not os.path.exists(test_directory):
-                logger.error("****** %s:%d: invalid test %s: test directory not found: %s",
-                             testlist, line_nr,
-                             test_name, test_directory)
+            test_directory = Path(os.path.dirname(testlist), test_name)
+            if not test_directory.is_dir():
+                logger.error(f"****** {testlist}:{line_nr}: invalid test {test_name}: test directory not found: {test_directory}")
                 ok = False
                 continue
 
