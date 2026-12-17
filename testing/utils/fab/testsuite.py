@@ -15,22 +15,22 @@
 import os
 import re
 import collections
+from pathlib import Path
 
+from fab import test
 from fab.datautil import * # Set() et.al.
 from fab import logutil
 from fab import testingdir
 from fab import scripts
-from pathlib import Path
+
 
 class Test:
 
     def __init__(self, test_directory,
                  kind="kvmplutotest",
-                 status="good",
                  logger=None):
         # basics
         self.kind = kind
-        self.status = status
 
         # The test's name is always identical to the test directory's
         # name (aka basename).  However, since TEST_DIRECTORY could be
@@ -60,16 +60,11 @@ class Test:
         self.output_directory = self.directory.joinpath("OUTPUT")
 
         # Get an ordered list of {guest_name:,command:} to run.
-        self.guests, self.commands = scripts.commands(self.directory, logger)
-
-        # remember all the platforms that are required
-        platforms = Set()
-        for guest in self.guests:
-            # ignore NIC needing linux
-            if guest.host.name in ("nic"):
-                continue;
-            platforms.add(guest.platform)
-        self.platforms = sorted(platforms)
+        self.test = test.load(Path(self.directory), logger)
+        self.guests = self.test and self.test.guests
+        self.commands = self.test and self.test.commands
+        self.status = self.test and self.test.status or "good"
+        self.platforms = self.testand self.test.platforms or Set()
 
     def __str__(self):
         return self.full_name
@@ -178,7 +173,7 @@ def _load_testlist(logger, log_level, args, directory):
                 ok = False
                 continue
 
-            test = Test(kind=test_kind, status=test_status,
+            test = Test(kind=test_kind,
                         test_directory=test_directory,
                         logger=logger)
             logger.debug("test directory: %s", test.directory)
