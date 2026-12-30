@@ -167,7 +167,8 @@ def _diff(logger, ln, l, rn, r):
     # compare
     diff = List(difflib.diff_bytes(difflib.unified_diff,
                                    l.splitlines(), r.splitlines(),
-                                   fromfile=ln.encode(), tofile=rn.encode(),
+                                   fromfile=bytes(ln),
+                                   tofile=bytes(rn),
                                    lineterm=rb""))
     logger.debug("_diff: %s", diff)
     if not diff:
@@ -277,7 +278,7 @@ class TestResult:
         # console.txt (but not both).
 
         verify = []
-        if os.path.exists(os.path.join(test.directory, "all.console.txt")):
+        if test.directory.joinpath("all.console.txt").exists():
             verify.append("all")
         else:
             for guest in test.guests:
@@ -286,7 +287,7 @@ class TestResult:
         sanitize = []
         for guest in test.guests:
             sanitize.append(guest.host.name)
-        if os.path.exists(os.path.join(test.directory, "all.console.txt")):
+        if test.directory.joinpath("all.console.txt").exists():
             sanitize.append("all")
 
         # Check the raw console output for problems and that it
@@ -443,9 +444,9 @@ class TestResult:
             if diff_output is None:
                 # use brute force
                 diff_output = _diff(self.logger,
-                                    "MAIN/" + test.directory + "/" + host_name + ".console.txt",
+                                    Path("MAIN", test.directory, host_name + ".console.txt"),
                                     expected_output,
-                                    "OUTPUT/" + test.directory + "/" + host_name + ".console.txt",
+                                    Path("OUTPUT", test.directory, host_name + ".console.txt"),
                                     sanitized_output)
 
             # always add entry so that save() knows what to write

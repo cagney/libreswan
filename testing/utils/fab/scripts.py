@@ -14,8 +14,7 @@
 
 import os
 import re
-from glob import glob
-from os import path
+from pathlib import Path
 
 from fab.datautil import *
 from fab import argutil
@@ -40,37 +39,37 @@ class Commands(list):
         # string is used by --print test-scripts (it has no spaces)
         return "\n".join(str(script) for script in self)
 
-def _scripts(directory):
+def _scripts(directory: Path):
     """Returns a set of *.sh scripts found in DIRECTORY"""
     scripts = Set()
-    for script in glob(path.join(directory, "*.sh")):
-        if not path.isfile(script):
+    for script in directory.glob("*.sh"):
+        if not script.is_file():
             continue
         # Add more filter-outs
-        scripts.add(path.basename(script))
+        scripts.add(script)
     return scripts
 
-def _add_script_commands(script, commands, directory, guest):
+def _add_script_commands(script, commands, guest):
     line_nr = 0
-    for line in open(os.path.join(directory, script), "r"):
+    for line in script.open():
         line_nr += 1
         # toss blank lines and trailing '\n'
         line = line.strip()
         if line:
             commands.append(Command(guest, line, script, line_nr))
 
-def _add_script(script, commands, scripts, directory,
+def _add_script(script, commands, scripts,
                 script_guests, test_guests):
     if script_guests and script in scripts:
         scripts.remove(script)
         for guest in script_guests:
             test_guests.add(guest)
-            _add_script_commands(script, commands, directory, guest)
+            _add_script_commands(script, commands, guest)
 
 
 # *.sh
 
-def _guest_scripts(directory, logger):
+def _guest_scripts(directory: Path, logger):
     """Return a list of {guestname:, path:} to run"""
 
     scripts = _scripts(directory)
@@ -87,9 +86,8 @@ def _guest_scripts(directory, logger):
     init_commands = Commands()
     for guest in hosts.LINUX_GUESTS:
         hostname = guest.host.name
-        _add_script(f"{hostname}init.sh",
-                    init_commands,
-                    scripts, directory,
+        _add_script(directory.joinpath(f"{hostname}init.sh"),
+                    init_commands, scripts,
                     [guest], guests)
     logger.debug(f"*init.sh: guests: {guests} scripts: {scripts}; {init_commands}")
 
@@ -104,8 +102,8 @@ def _guest_scripts(directory, logger):
     run_commands = Commands()
     for guest in hosts.LINUX_GUESTS:
         hostname = guest.host.name
-        _add_script(f"{hostname}run.sh", run_commands,
-                    scripts, directory,
+        _add_script(directory.joinpath(f"{hostname}run.sh"),
+                    run_commands, scripts,
                     [guest], guests)
     logger.debug(f"*run.sh: guests: {guests} scripts: {scripts}; {run_commands}")
 
@@ -118,8 +116,8 @@ def _guest_scripts(directory, logger):
     ordered_commands = Commands()
     for script in sorted(scripts):
         _add_script(script, ordered_commands,
-                    scripts, directory,
-                    hosts.guests_by_filename(script),
+                    scripts,
+                    hosts.guests_by_path(script),
                     guests)
     logger.debug(f"*HOSTNAME*.sh commands guests: {guests} scripts: {scripts}; {ordered_commands}")
 
@@ -129,8 +127,8 @@ def _guest_scripts(directory, logger):
     # These will be run last.
 
     final_commands = Commands()
-    _add_script("final.sh", final_commands,
-                scripts, directory,
+    _add_script(directory.joinpath("final.sh"),
+                final_commands, scripts,
                 sorted(guests), guests)
     logger.debug(f"final.sh: guests: {guests} scripts: {scripts}; {final_commands}")
 
@@ -148,7 +146,7 @@ def _guest_scripts(directory, logger):
 
 _HOSTNAME_COMMAND_REGEX = re.compile(r'^(?P<hostname>[a-z]*)# ?(?P<command>.*)[\n]$')
 
-def commands(directory, logger):
+def load(directory: Path, logger):
 
     # Match experimental all.*GUESTNAME*.sh file.
     #
@@ -159,22 +157,22 @@ def commands(directory, logger):
     # Match this before '*.sh' so that '*.sh" isn't confused by
     # guestnames.
 
-    logger.debug(f"commands from f{directory}...")
+    logger.debug(f"commands from {directory}...")
 
-    scripts = glob(path.join(directory, "all.*.sh"))
+    scripts = list(directory.glob("all.*.sh"))
     if scripts:
 
         if len(scripts) > 1:
-            logger.error(f"directory f{directory} contains multiple script files: {' '.join(scripts)}");
+            logger.error(f"directory {directory} contains multiple script files: {' '.join(scripts)}");
             return (None, None)
 
         script = scripts[0];
-        if not path.isfile(script):
-            logger.error(f"directory f{directory} script {script} is not a file?!?")
+        if not script.is_file():
+            logger.error(f"directory {directory} script {script} is not a file?!?")
             return (None, None)
 
         # figure out the host->guest map
-        guests = hosts.guests_by_filename(script)
+        guests = hosts.guests_by_path(script)
         logger.debug(f"script: {script}; guests: {guests};")
 
         GUEST_BY_HOSTNAME = Dict()
@@ -184,7 +182,7 @@ def commands(directory, logger):
 
         commands = Commands()
         line_nr = 0
-        for line in open(script, "r"):
+        for line in script.open():
             line_nr += 1
             logger.debug(f"{line[0:-1]}")
             # regex matches both:
@@ -208,15 +206,17 @@ def commands(directory, logger):
                     commands.append(Command(None, "#", script, line_nr))
 
         guests = Sorted(guests)
-        logger.debug(f"commands {guests}; {scripts};{commands}")
         return (guests, commands)
 
     # *.sh files
     #
     # Need to match '*.sh' AFTER 'all.*.sh'.
-    guests, commands = _guest_scripts(directory, logger)
-    logger.debug(f"{guests} {commands}")
-    if guests:
+    return _guest_scripts(directory, logger)
+
+def commands(directory, logger):
+    guests, commands = load(Path(directory), logger)
+    if guests and commands:
+        logger.debug(f"{guests} {commands}")
         return (guests, commands)
 
     logger.warning(f"no scripts in {directory}")
